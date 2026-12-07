@@ -238,3 +238,9 @@ test("a 2xx HTML page is not taken for a deletion; a 204 is reported honestly", 
   assert.deepEqual(data.deleted, [{ id: 501, kind: "action", title: "Enquête versturen" }]);
   assert.equal(data.message, "Verwijderd door OGSM.online:\n- Enquête versturen (actie)");
 });
+
+test("Dutch kind labels follow the app: a strategy is a strategische keuze", async () => {
+  const { call } = server();
+  const { data } = await call({ cards: [{ kind: "strategy", id: 77 }] });
+  assert.equal(data.message, "Deze onderdelen heb ik niet gevonden (ze bestaan niet of je mag ze niet zien):\n- strategische keuze 77");
+});

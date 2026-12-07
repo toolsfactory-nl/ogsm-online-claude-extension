@@ -10,7 +10,7 @@ export const MAX_CARDS = 50;
 const PLURAL = { objective: "objectives", goal: "goals", strategy: "strategies", indicator: "indicators", action: "actions" };
 
 const KIND_LABEL = {
-  nl: { objective: "ambitie", goal: "doelstelling", strategy: "strategie", indicator: "indicator", action: "actie" },
+  nl: { objective: "ambitie", goal: "doelstelling", strategy: "strategische keuze", indicator: "indicator", action: "actie" },
   en: { objective: "objective", goal: "goal", strategy: "strategy", indicator: "indicator", action: "action" },
 };
 
