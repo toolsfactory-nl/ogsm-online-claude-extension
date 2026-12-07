@@ -117,6 +117,7 @@ another environment, **start a new conversation** (a new chat).
 | `list_goals`, `create_goal`, `update_goal` | Goals (`parent_id` of a goal makes a sub goal) |
 | `list_strategies`, `create_strategy`, `update_strategy` | Strategies (no parent) |
 | `list_indicators`, `create_indicator`, `update_indicator` | Indicators (`parent_id` of a strategy or indicator is required) |
+| `request_card_deletion` | Deletes nothing: tells you which cards were not deleted, with a link per OGSM to delete them yourself (see below) |
 | `list_objective_reports`, `list_strategy_reports`, `list_action_reports` | Reports of objectives, strategies and actions (read only) |
 | `list_goal_reports`, `list_indicator_reports` | Measurements of goals and indicators |
 | `create_/update_/delete_goal_report`, `create_/update_/delete_indicator_report` | Add, change or delete one measurement |
@@ -135,6 +136,23 @@ List tools fetch all pages (1500 records each), or only one with `page`.
   (nl) or `green`/`amber`/`red` (en); `""` or `null` clears one.
 - Errors from the API (such as 403 `read_only_token`, 404 or 422 validation
   errors) are returned to Claude as short readable messages.
+
+### Deleting cards
+
+Objectives, goals, strategies, indicators and actions are never deleted through
+the API or this extension. When you ask Claude to delete one, it calls
+`request_card_deletion`, which deletes nothing and answers with a fixed message
+and a link per card, for example:
+
+> I did not delete these items: deleting isn't possible through the connector.
+> Delete them yourself in OGSM.online using the links (they'll go to Deleted items):
+> - Increase customer satisfaction (goal): https://klant.ogsm.online/ogsm/relations/…
+
+The link opens the card on its OGSM (`https://<host>/ogsm/relations/<relation id>`).
+When you name an OGSM, only that OGSM is linked; otherwise there is one link per
+OGSM the card is on, with the OGSM's name. Claude is told not to work around this
+by clearing fields, changing the status or archiving. Comments and measurements
+can still be deleted as before.
 
 ## Development
 
@@ -284,6 +302,7 @@ omgeving werken, **begin dan een nieuw gesprek** (een nieuwe chat).
 | `list_goals`, `create_goal`, `update_goal` | Doelstellingen (`parent_id` van een doelstelling maakt een subdoelstelling) |
 | `list_strategies`, `create_strategy`, `update_strategy` | Strategieën (geen ouder) |
 | `list_indicators`, `create_indicator`, `update_indicator` | Indicatoren (`parent_id` van een strategie of indicator is verplicht) |
+| `request_card_deletion` | Verwijdert niets: meldt welke kaarten niet verwijderd zijn, met per OGSM een link om ze zelf te verwijderen (zie hieronder) |
 | `list_objective_reports`, `list_strategy_reports`, `list_action_reports` | Rapportages van ambities, strategieën en acties (alleen lezen) |
 | `list_goal_reports`, `list_indicator_reports` | Metingen van doelstellingen en indicatoren |
 | `create_/update_/delete_goal_report`, `create_/update_/delete_indicator_report` | Eén meting toevoegen, wijzigen of verwijderen |
@@ -294,6 +313,23 @@ omgeving werken, **begin dan een nieuw gesprek** (een nieuwe chat).
 via de API. Stoplichten volgen de taal van de omgeving (`groen`/`oranje`/`rood`
 of `green`/`amber`/`red`); `""` of `null` wist er een. HTML-tekst stuur je bij
 bewerken volledig terug, anders gaan bijlagen verloren.
+
+#### Kaarten verwijderen
+
+Ambities, doelstellingen, strategieën, indicatoren en acties worden nooit via de
+API of deze extensie verwijderd. Vraag je Claude er een te verwijderen, dan roept
+het `request_card_deletion` aan. Dat verwijdert niets en antwoordt met een vast
+bericht en een link per kaart, bijvoorbeeld:
+
+> Ik heb deze onderdelen niet verwijderd: verwijderen kan niet via de koppeling.
+> Verwijder ze zelf in OGSM.online via de link (ze komen dan in Verwijderde items):
+> - Klanttevredenheid verhogen (doelstelling): https://klant.ogsm.online/ogsm/relations/…
+
+De link opent de kaart op haar OGSM (`https://<host>/ogsm/relations/<relatie-id>`).
+Noem je een OGSM, dan staat alleen die erin; anders krijg je één link per OGSM
+waarop de kaart staat, met de naam van de OGSM erbij. Claude mag hier niet omheen
+werken door velden leeg te maken, de status te wijzigen of te archiveren.
+Reacties en metingen zijn nog steeds te verwijderen.
 
 Zie de Engelse tekst hierboven voor ontwikkelen en releasen.
 
