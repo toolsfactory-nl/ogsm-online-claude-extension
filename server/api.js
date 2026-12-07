@@ -32,7 +32,7 @@ function settingsUrl(environment) {
   return `${environment.baseUrl}/my_settings/account`;
 }
 
-export function parseJson(text) {
+function parseJson(text) {
   if (!text) return undefined;
   try {
     return JSON.parse(text);
@@ -126,8 +126,7 @@ export class OgsmClient {
     this.fetch = fetchImpl;
   }
 
-  // Sends a request and returns { status, ok, text } without judging the status.
-  async send(method, path, options = {}) {
+  async request(method, path, options = {}) {
     const { url, init } = buildRequest(this.environment, method, path, options);
     let response;
     try {
@@ -135,12 +134,7 @@ export class OgsmClient {
     } catch (error) {
       throw new ApiError(`Could not reach ${this.environment.host}: ${error.message}`);
     }
-    return { status: response.status, ok: response.ok, text: await response.text() };
-  }
-
-  async request(method, path, options = {}) {
-    const response = await this.send(method, path, options);
-    const { text } = response;
+    const text = await response.text();
     if (!response.ok) throw errorFor(this.environment, response.status, text);
     if (response.status === 204 || text.trim() === "") return null;
     const json = parseJson(text);

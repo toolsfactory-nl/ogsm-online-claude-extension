@@ -1,8 +1,8 @@
 // request_card_deletion: cards are never deleted through the API or this extension. The tool
 // looks the cards up and tells the user, with a link per card and OGSM, where to delete them
-// by hand in OGSM.online.
+// by hand in OGSM.online. It only reads (GET); it never sends a DELETE.
 
-import { ApiError, parseJson } from "./api.js";
+import { ApiError } from "./api.js";
 
 export const CARD_KINDS = ["objective", "goal", "strategy", "indicator", "action"];
 export const MAX_CARDS = 50;
@@ -22,8 +22,6 @@ const TEXT = {
     notFound: "Deze onderdelen heb ik niet gevonden (ze bestaan niet of je mag ze niet zien):",
     notOnCanvas: (canvas) => `Deze onderdelen staan niet op de OGSM ${canvas}:`,
     noLink: "geen link beschikbaar",
-    server: "OGSM.online meldt:",
-    deleted: "Verwijderd door OGSM.online:",
   },
   en: {
     notDeleted:
@@ -32,8 +30,6 @@ const TEXT = {
     notFound: "I could not find these items (they don't exist or you can't see them):",
     notOnCanvas: (canvas) => `These items are not on the OGSM ${canvas}:`,
     noLink: "no link available",
-    server: "OGSM.online says:",
-    deleted: "Deleted by OGSM.online:",
   },
 };
 
@@ -70,44 +66,13 @@ function placesOf(record) {
   return (record.ogsm_canvases || []).filter((c) => c && c.id !== undefined).map((c) => ({ relationId: null, canvasId: Number(c.id) }));
 }
 
-// The DELETE that no token can ever carry out: the server answers 405 delete_not_supported (with
-// its own message and links), 404 when the card is not visible, or, before that route exists, an
-// HTML 404. Only sent for a card that was found (on the requested canvas). Returns
-// { stop: true } for any other answer, so no further DELETE is sent in this call. Only a 204 or a
-// JSON 2xx counts as deleted, so an HTML page from a proxy is never reported as a deletion.
-async function askServer(client, kind, id, language) {
-  let response;
-  try {
-    response = await client.send("DELETE", `${PLURAL[kind]}/${id}.json`);
-  } catch {
-    return { stop: true };
-  }
-  const json = parseJson(response.text);
-  if (response.ok && (response.status === 204 || json !== undefined)) return { deleted: true };
-  if (response.status === 405 && json?.error === "delete_not_supported") {
-    const message = language === "en" ? json.message_en : json.message_nl;
-    return {
-      message: typeof message === "string" ? message : undefined,
-      links: Array.isArray(json.links) ? json.links : [],
-      title: typeof json.title === "string" ? json.title : undefined,
-    };
-  }
-  return { stop: true };
-}
-
-function linkText(link) {
-  if (typeof link === "string") return link;
-  if (!link || typeof link !== "object") return "";
-  const url = link.url || link.href || "";
-  const name = link.canvas?.name || link.canvas_name || link.ogsm_canvas_name || link.name || link.title;
-  return name && url ? `${name}: ${url}` : url;
-}
-
 async function canvasNames(client) {
   try {
     const canvases = await client.getAll("ogsm_canvases.json");
     return new Map(canvases.map((c) => [Number(c.id), c.name ?? c.title]));
-  } catch {
+  } catch (error) {
+    // Names are nice to have; a refused token or a rate limit is still reported.
+    if (error instanceof ApiError && (error.status === 401 || error.status === 429)) throw error;
     return new Map();
   }
 }
@@ -129,11 +94,8 @@ export async function requestCardDeletion(client, args, environment) {
   const names = await canvasNames(client);
   const canvasName = (id) => names.get(id) || `OGSM ${id}`;
 
-  const deleted = [];
   const notDeleted = [];
   const notFound = [];
-  const serverNotices = [];
-  let probe = true;
   for (const { kind, id } of cards) {
     const record = indexes.get(kind).get(id);
     if (!record) {
@@ -142,22 +104,11 @@ export async function requestCardDeletion(client, args, environment) {
     }
     const title = record.title || `${label[kind]} ${id}`;
     let places = placesOf(record);
-    if (canvasId !== undefined && places.length > 0) {
+    if (canvasId !== undefined) {
       places = places.filter((p) => p.canvasId === canvasId);
       if (places.length === 0) {
         notFound.push({ id, kind, title, reason: "not_on_canvas" });
         continue;
-      }
-    }
-    if (probe) {
-      const server = await askServer(client, kind, id, language);
-      if (server.stop) probe = false;
-      if (server.deleted) {
-        deleted.push({ id, kind, title });
-        continue;
-      }
-      if (server.message || server.links?.length) {
-        serverNotices.push({ id, kind, title, message: server.message ?? null, links: server.links });
       }
     }
     if (places.length === 0) places = [{ relationId: null, canvasId: null }];
@@ -173,7 +124,6 @@ export async function requestCardDeletion(client, args, environment) {
   }
 
   const blocks = [];
-  if (deleted.length > 0) blocks.push([text.deleted, ...deleted.map((i) => `- ${i.title} (${label[i.kind]})`)].join("\n"));
   if (notDeleted.length > 0) {
     const lines = notDeleted.map((item) => {
       const what = canvasId === undefined && item.canvas ? `${label[item.kind]}, ${item.canvas.name}` : label[item.kind];
@@ -191,21 +141,8 @@ export async function requestCardDeletion(client, args, environment) {
       )
     );
   }
-  // The server's own refusal (405 delete_not_supported), shown under ours.
-  if (serverNotices.length > 0) {
-    const lines = [];
-    for (const notice of serverNotices) {
-      if (notice.message && !lines.includes(notice.message)) lines.push(notice.message);
-      for (const link of notice.links) {
-        const shown = linkText(link);
-        if (shown) lines.push(`- ${shown}`);
-      }
-    }
-    if (lines.length > 0) blocks.push([text.server, ...lines].join("\n"));
-  }
-
-  const result = { deleted, not_deleted: notDeleted, message: blocks.join("\n\n") };
+  // deleted is always empty: cards are never deleted through the API.
+  const result = { deleted: [], not_deleted: notDeleted, message: blocks.join("\n\n") };
   if (notFound.length > 0) result.not_found = notFound;
-  if (serverNotices.length > 0) result.server_notices = serverNotices;
   return result;
 }
