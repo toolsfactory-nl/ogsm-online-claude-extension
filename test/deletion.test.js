@@ -110,8 +110,11 @@ test("with canvas_id only that OGSM is linked, in the exact message format", asy
   assert.ok(data.message.startsWith(`${NL_HEADER}\n- Klanttevredenheid verhogen (doelstelling): https://klant.ogsm.online/ogsm/relations/bbbb-301-4`));
   assert.deepEqual(data.not_found, [{ id: 501, kind: "action", title: "Enquête versturen", reason: "not_on_canvas" }]);
   assert.match(data.message, /Deze onderdelen staan niet op de OGSM Team Sales \(4\):\n- Enquête versturen \(actie 501\)/);
-  // The action index is asked for that canvas only.
-  assert.ok(calls.some((c) => c.method === "GET" && c.path === "/api/v3/actions.json" && c.query === "canvas_id=4&page=1"));
+  // No DELETE is sent for a card that is not on the requested canvas.
+  assert.deepEqual(
+    calls.filter((c) => c.method === "DELETE").map((c) => c.path),
+    ["/api/v3/goals/301.json"]
+  );
 });
 
 test("English environment gets the English message", async () => {
@@ -178,9 +181,10 @@ test("link objects in a 405 body are shown with their url", async () => {
   assert.match(data.message, /OGSM.online says:\nNot through the API.\n- Toolsfactory 2027: https:\/\/klant.ogsm.online\/ogsm\/relations\/cccc-501-3$/);
 });
 
-test("an unknown id is reported as not found, also with a JSON 404 on DELETE", async () => {
-  const { call } = server({ onDelete: () => json(404, { error: "Goal Not Found" }) });
+test("an unknown id is reported as not found, and no DELETE is sent for it", async () => {
+  const { call, calls } = server();
   const { isError, data } = await call({ cards: [{ kind: "goal", id: 999 }] });
+  assert.equal(calls.filter((c) => c.method === "DELETE").length, 0);
   assert.ok(!isError);
   assert.deepEqual(data.not_deleted, []);
   assert.deepEqual(data.not_found, [{ id: 999, kind: "goal", reason: "not_found" }]);
@@ -208,4 +212,29 @@ test("bad input is refused before any request", async () => {
     assert.ok(result.isError, JSON.stringify(args));
     assert.equal(calls.length, 0);
   }
+});
+
+test("after an answer other than 405 delete_not_supported no further DELETE is sent", async () => {
+  const { call, calls } = server();
+  const { data } = await call({ cards: [{ kind: "goal", id: 301 }, { kind: "action", id: 501 }] });
+  assert.equal(data.not_deleted.length, 3);
+  assert.equal(calls.filter((c) => c.method === "DELETE").length, 1);
+});
+
+test("a 405 for every card is asked for every card", async () => {
+  const { call, calls } = server({ onDelete: () => json(405, { error: "delete_not_supported", message_nl: "Nee." }) });
+  const { data } = await call({ cards: [{ kind: "goal", id: 301 }, { kind: "action", id: 501 }] });
+  assert.equal(calls.filter((c) => c.method === "DELETE").length, 2);
+  assert.ok(data.message.endsWith("OGSM.online meldt:\nNee."), data.message);
+});
+
+test("a 2xx HTML page is not taken for a deletion; a 204 is reported honestly", async () => {
+  const html = server({ onDelete: () => ({ status: 200, body: "<html>ok</html>" }) });
+  const shown = (await html.call({ cards: [{ kind: "action", id: 501 }] })).data;
+  assert.deepEqual(shown.deleted, []);
+  assert.equal(shown.not_deleted.length, 1);
+  const gone = server({ onDelete: () => ({ status: 204, body: "" }) });
+  const data = (await gone.call({ cards: [{ kind: "action", id: 501 }] })).data;
+  assert.deepEqual(data.deleted, [{ id: 501, kind: "action", title: "Enquête versturen" }]);
+  assert.equal(data.message, "Verwijderd door OGSM.online:\n- Enquête versturen (actie)");
 });

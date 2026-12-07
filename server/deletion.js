@@ -72,16 +72,18 @@ function placesOf(record) {
 
 // The DELETE that no token can ever carry out: the server answers 405 delete_not_supported (with
 // its own message and links), 404 when the card is not visible, or, before that route exists, an
-// HTML 404. Anything but a 2xx or a 405 delete_not_supported is ignored, as is a network error.
+// HTML 404. Only sent for a card that was found (on the requested canvas). Returns
+// { stop: true } for any other answer, so no further DELETE is sent in this call. Only a 204 or a
+// JSON 2xx counts as deleted, so an HTML page from a proxy is never reported as a deletion.
 async function askServer(client, kind, id, language) {
   let response;
   try {
     response = await client.send("DELETE", `${PLURAL[kind]}/${id}.json`);
   } catch {
-    return null;
+    return { stop: true };
   }
-  if (response.ok) return { deleted: true };
   const json = parseJson(response.text);
+  if (response.ok && (response.status === 204 || json !== undefined)) return { deleted: true };
   if (response.status === 405 && json?.error === "delete_not_supported") {
     const message = language === "en" ? json.message_en : json.message_nl;
     return {
@@ -90,7 +92,7 @@ async function askServer(client, kind, id, language) {
       title: typeof json.title === "string" ? json.title : undefined,
     };
   }
-  return null;
+  return { stop: true };
 }
 
 function linkText(link) {
@@ -120,8 +122,9 @@ export async function requestCardDeletion(client, args, environment) {
   // No show endpoints in API v3: read each kind's index once and find the cards in it.
   const indexes = new Map();
   for (const kind of new Set(cards.map((c) => c.kind))) {
-    const query = kind === "action" && canvasId !== undefined ? { canvas_id: canvasId } : {};
-    indexes.set(kind, new Map((await client.getAll(`${PLURAL[kind]}.json`, query)).map((r) => [Number(r.id), r])));
+    // All records of the kind (no canvas_id filter), so a card on another OGSM is told apart from one
+    // that does not exist.
+    indexes.set(kind, new Map((await client.getAll(`${PLURAL[kind]}.json`)).map((r) => [Number(r.id), r])));
   }
   const names = await canvasNames(client);
   const canvasName = (id) => names.get(id) || `OGSM ${id}`;
@@ -130,27 +133,31 @@ export async function requestCardDeletion(client, args, environment) {
   const notDeleted = [];
   const notFound = [];
   const serverNotices = [];
+  let probe = true;
   for (const { kind, id } of cards) {
     const record = indexes.get(kind).get(id);
-    const server = await askServer(client, kind, id, language);
-    const title = record?.title ?? server?.title ?? null;
-    if (server?.deleted) {
-      deleted.push({ id, kind, title });
-      continue;
-    }
-    if (server?.message || server?.links?.length) {
-      serverNotices.push({ id, kind, title, message: server.message ?? null, links: server.links });
-    }
     if (!record) {
       notFound.push({ id, kind, reason: "not_found" });
       continue;
     }
+    const title = record.title || `${label[kind]} ${id}`;
     let places = placesOf(record);
-    if (canvasId !== undefined) {
+    if (canvasId !== undefined && places.length > 0) {
       places = places.filter((p) => p.canvasId === canvasId);
       if (places.length === 0) {
         notFound.push({ id, kind, title, reason: "not_on_canvas" });
         continue;
+      }
+    }
+    if (probe) {
+      const server = await askServer(client, kind, id, language);
+      if (server.stop) probe = false;
+      if (server.deleted) {
+        deleted.push({ id, kind, title });
+        continue;
+      }
+      if (server.message || server.links?.length) {
+        serverNotices.push({ id, kind, title, message: server.message ?? null, links: server.links });
       }
     }
     if (places.length === 0) places = [{ relationId: null, canvasId: null }];
@@ -166,7 +173,7 @@ export async function requestCardDeletion(client, args, environment) {
   }
 
   const blocks = [];
-  if (deleted.length > 0) blocks.push([text.deleted, ...deleted.map((i) => `- ${i.title ?? i.id} (${label[i.kind]})`)].join("\n"));
+  if (deleted.length > 0) blocks.push([text.deleted, ...deleted.map((i) => `- ${i.title} (${label[i.kind]})`)].join("\n"));
   if (notDeleted.length > 0) {
     const lines = notDeleted.map((item) => {
       const what = canvasId === undefined && item.canvas ? `${label[item.kind]}, ${item.canvas.name}` : label[item.kind];
