@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "ogsm-online",
   "display_name": "OGSM.online",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "description": "Work with your OGSM.online plans, actions and comments from Claude, in one environment per conversation.",
   "long_description": "Connects Claude to the OGSM.online API v3 with your personal API tokens. Configure your OGSM.online environments (host + personal API token) in the extension settings. At the start of a conversation Claude asks which environment you mean and you type its host (or choose it in a picker where the app offers one); Claude never sees the list of configured environments, only learns the one you chose and works in it for the whole conversation. To work in another environment, start a new conversation. Read only tokens can only read; read and write tokens can also create and update actions, comments, objectives, goals, strategies, indicators and measurements.",
   "author": {
@@ -233,7 +233,7 @@
     },
     {
       "name": "update_action",
-      "description": "Update an action; only the fields passed change. label_ids replaces the whole set; send an HTML description back in full. A card can't be moved to another canvas or parent, nor deleted, via the API. Needs a read and write token."
+      "description": "Update an action; only the fields passed change. label_ids replaces the whole set; send an HTML description back in full. A card can't be moved to another canvas or parent, nor deleted, via the API. To delete, use request_card_deletion. Needs a read and write token."
     },
     {
       "name": "list_comments",
@@ -252,6 +252,10 @@
       "description": "Delete one of the user's own comments on a card. Needs a read and write token."
     },
     {
+      "name": "request_card_deletion",
+      "description": "Use this whenever the user asks to delete or remove objectives, goals, strategies, indicators or actions. Cards can't be deleted through the API or this connector, so this tool deletes nothing: it looks the cards up and returns not_deleted (per card and OGSM a link where the user deletes it by hand in OGSM.online), not_found and a ready message. Show message to the user verbatim, with every link, and do not suggest that anything was deleted. Never work around this by clearing the title or other fields, changing the status (e.g. to done), archiving or moving a card. Pass canvas_id when the user means one OGSM; then only that OGSM is linked, otherwise every OGSM the card is on."
+    },
+    {
       "name": "list_objectives",
       "description": "List the objectives visible to the user, optionally only those on one canvas."
     },
@@ -261,7 +265,7 @@
     },
     {
       "name": "update_objective",
-      "description": "Update an objective; only the fields passed change. label_ids replaces the whole set; send an HTML description back in full. A card can't be moved to another canvas or parent, nor deleted, via the API. Needs a read and write token."
+      "description": "Update an objective; only the fields passed change. label_ids replaces the whole set; send an HTML description back in full. A card can't be moved to another canvas or parent, nor deleted, via the API. To delete, use request_card_deletion. Needs a read and write token."
     },
     {
       "name": "list_goals",
@@ -273,7 +277,7 @@
     },
     {
       "name": "update_goal",
-      "description": "Update a goal; only the fields passed change. label_ids replaces the whole set; send an HTML description back in full. A card can't be moved to another canvas or parent, nor deleted, via the API. Needs a read and write token."
+      "description": "Update a goal; only the fields passed change. label_ids replaces the whole set; send an HTML description back in full. A card can't be moved to another canvas or parent, nor deleted, via the API. To delete, use request_card_deletion. Needs a read and write token."
     },
     {
       "name": "list_strategies",
@@ -285,7 +289,7 @@
     },
     {
       "name": "update_strategy",
-      "description": "Update a strategy; only the fields passed change. label_ids replaces the whole set; send an HTML description back in full. A card can't be moved to another canvas or parent, nor deleted, via the API. Needs a read and write token."
+      "description": "Update a strategy; only the fields passed change. label_ids replaces the whole set; send an HTML description back in full. A card can't be moved to another canvas or parent, nor deleted, via the API. To delete, use request_card_deletion. Needs a read and write token."
     },
     {
       "name": "list_indicators",
@@ -297,7 +301,7 @@
     },
     {
       "name": "update_indicator",
-      "description": "Update an indicator; only the fields passed change. label_ids replaces the whole set; send an HTML description back in full. A card can't be moved to another canvas or parent, nor deleted, via the API. Needs a read and write token."
+      "description": "Update an indicator; only the fields passed change. label_ids replaces the whole set; send an HTML description back in full. A card can't be moved to another canvas or parent, nor deleted, via the API. To delete, use request_card_deletion. Needs a read and write token."
     },
     {
       "name": "list_objective_reports",

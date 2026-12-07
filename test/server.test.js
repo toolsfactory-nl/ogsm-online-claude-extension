@@ -398,7 +398,9 @@ const ROUTES = [
 ];
 
 test("every API tool sends the expected request", async () => {
-  assert.deepEqual(ROUTES.map((r) => r[0]).sort(), API_TOOLS.map((t) => t.name).sort());
+  // request_card_deletion makes several requests; test/deletion.test.js covers it.
+  const routed = API_TOOLS.map((t) => t.name).filter((name) => name !== "request_card_deletion");
+  assert.deepEqual(ROUTES.map((r) => r[0]).sort(), routed.sort());
   const { call, calls, select } = await connect();
   const session = await select();
   for (const [name, args, method, path, body] of ROUTES) {
@@ -414,7 +416,7 @@ test("every API tool sends the expected request", async () => {
 test("annotations: lists read only, writes not read only, deletes destructive", () => {
   for (const tool of toolList()) {
     const { readOnlyHint, destructiveHint } = tool.annotations;
-    if (/^(list_|get_|select_)/.test(tool.name)) assert.equal(readOnlyHint, true, tool.name);
+    if (/^(list_|get_|select_|request_)/.test(tool.name)) assert.equal(readOnlyHint, true, tool.name);
     else assert.equal(readOnlyHint, false, tool.name);
     if (/^delete_|_batch$/.test(tool.name) && !tool.name.startsWith("get_")) assert.equal(destructiveHint, true, tool.name);
     if (/^(create|update)_/.test(tool.name) && !tool.name.endsWith("_batch")) assert.equal(destructiveHint, false, tool.name);
@@ -429,6 +431,7 @@ test("tool descriptions carry the API rules", () => {
   for (const name of ["update_objective", "update_goal", "update_strategy", "update_indicator", "update_action"]) {
     assert.match(byName[name].description, /label_ids replaces the whole set/, name);
     assert.match(byName[name].description, /can't be moved .* nor deleted/, name);
+    assert.match(byName[name].description, /To delete, use request_card_deletion/, name);
     assert.match(byName[name].description, /HTML description back in full/, name);
     assert.ok(!("canvas_id" in byName[name].inputSchema.properties) && !("parent_id" in byName[name].inputSchema.properties), name);
   }

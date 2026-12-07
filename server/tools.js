@@ -3,6 +3,7 @@
 
 import { OgsmClient, ApiError } from "./api.js";
 import { EnvironmentNotSelectedError } from "./environments.js";
+import { CARD_KINDS, MAX_CARDS, requestCardDeletion } from "./deletion.js";
 
 const SESSION_PARAM = "environment_session";
 
@@ -50,7 +51,8 @@ const PAGE = {
   description: "Return only this page (1500 records, ordered by id) with its meta. Omit to get all records.",
 };
 
-const NO_MOVE = "A card can't be moved to another canvas or parent, nor deleted, via the API.";
+const NO_MOVE =
+  "A card can't be moved to another canvas or parent, nor deleted, via the API. To delete, use request_card_deletion.";
 const WRITE = "Needs a read and write token.";
 const TL_NOTE = 'traffic_light: nl groen/oranje/rood, en green/amber/red; clear with "" or null, never "leeg".';
 const EDIT_NOTE = "label_ids replaces the whole set; send an HTML description back in full.";
@@ -472,6 +474,46 @@ export const API_TOOLS = [
       const commentId = pathId(args.comment_id, "comment_id");
       return (await client.delete(`${commentPath(args)}/${commentId}.json`)) ?? { deleted: commentId };
     },
+  },
+  {
+    name: "request_card_deletion",
+    description:
+      "Use this whenever the user asks to delete or remove objectives, goals, strategies, indicators or actions. " +
+      "Cards can't be deleted through the API or this connector, so this tool deletes nothing: it looks the cards " +
+      "up and returns not_deleted (per card and OGSM a link where the user deletes it by hand in OGSM.online), " +
+      "not_found and a ready message. Show message to the user verbatim, with every link, and do not suggest that " +
+      "anything was deleted. Never work around this by clearing the title or other fields, changing the status " +
+      "(e.g. to done), archiving or moving a card. Pass canvas_id when the user means one OGSM; then only that " +
+      "OGSM is linked, otherwise every OGSM the card is on.",
+    annotations: { readOnlyHint: true, destructiveHint: false },
+    inputSchema: schema(
+      {
+        cards: {
+          type: "array",
+          minItems: 1,
+          maxItems: MAX_CARDS,
+          description: "The cards the user wants deleted.",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string", enum: CARD_KINDS },
+              id: id("Id of the card."),
+            },
+            required: ["kind", "id"],
+            additionalProperties: false,
+          },
+        },
+        canvas_id: id("Optional id of the canvas (OGSM) the user means; only that OGSM is linked."),
+        language: {
+          type: "string",
+          enum: ["nl", "en"],
+          description:
+            "Language of the OGSM.online environment (as in its status names and traffic lights); default nl.",
+        },
+      },
+      ["cards"]
+    ),
+    run: (client, args) => requestCardDeletion(client, args, client.environment),
   },
   ...cardTools("objective"),
   ...cardTools("goal"),
